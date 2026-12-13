@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AgentCore Chat</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <!-- Shows startup errors on the page, so a blank screen always explains itself. -->
+    <pre id="boot-error" style="display:none;margin:20px;padding:12px;background:#fee2e2;color:#991b1b;white-space:pre-wrap;font:13px ui-monospace,Consolas,monospace"></pre>
+    <script>
+      (function () {
+        var box = document.getElementById('boot-error')
+        function show(msg) { box.style.display = 'block'; box.textContent += msg + '\n\n' }
+        window.addEventListener('error', function (e) {
+          var t = e.target
+          if (t && t !== window && (t.src || t.href)) show('Failed to load: ' + (t.src || t.href))
+          else show('Error: ' + e.message + (e.filename ? '\n  at ' + e.filename + ':' + e.lineno : ''))
+        }, true)
+        window.addEventListener('unhandledrejection', function (e) { show('Unhandled promise rejection: ' + (e.reason && e.reason.stack || e.reason)) })
+        setTimeout(function () {
+          if (!document.getElementById('root').children.length)
+            show('The app did not start within 5 seconds. Browser: ' + navigator.userAgent)
+        }, 5000)
+      })()
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
