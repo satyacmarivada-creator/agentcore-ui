@@ -1,26 +1,27 @@
-# AgentCore Chat UI
+# Parks & Recreation Chat UI
 
-A small React + Vite chat page for the local [agentcore](https://github.com/satyacmarivada-creator/agentcore) agent.
-Type a prompt, get the agent's answer, and expand **Trace** to see each model call and tool call.
+A small React + Vite chat page for the [Parks & Recreation reservations agent](https://github.com/satyacmarivada-creator/agentcore)
+built on Amazon Bedrock AgentCore. Residents type questions in plain language; under each answer, **Trace** shows every
+model call and tool call the agent made.
 
-![Conversation with traces expanded](docs/03-conversation.png)
+![Demo: finding a pavilion, checking availability, and booking it](docs/demo.gif)
 
-*Two questions to the agent running a local `qwen2.5:3b` model. The math question goes through the `add` tool
-(tool steps highlighted). The general question is answered directly by the model, with no tool call.*
+*A full booking against a local model. Waits for the model are fast-forwarded and marked on screen.
+A full-length MP4 is in the [agent repository](https://github.com/satyacmarivada-creator/agentcore#demo).*
 
 ## Features
 
 - Chat with the agent in the browser. Enter sends, Shift+Enter adds a new line.
+- Clickable example questions on the start screen.
 - Per-reply **trace**: every model call and tool call, with tool arguments, results and total time.
+- **New chat** clears the agent's conversation and any unconfirmed quotes.
 - **Agent online / offline** indicator, from the agent's `/ping` health check.
 - Light and dark themes, following the system setting.
 - Startup and render errors are shown on the page instead of a blank screen.
 
-<details>
-<summary>Single tool call, trace expanded</summary>
-
-![Tool call trace](docs/02-tool-call-trace.png)
-</details>
+| Start screen | Booking confirmed, trace expanded |
+|---|---|
+| ![Start screen with example questions](docs/start-screen.png) | ![Booking confirmed with trace](docs/booking-confirmed.png) |
 
 ## Run
 
@@ -47,9 +48,29 @@ AGENT_URL=http://localhost:9000 npm run dev
 ```
 
 The agent must return `{"result": "...", "trace": [...]}` from `POST /invocations`. `trace` is optional.
+**New chat** sends `{"reset": true}`.
+
+## Record the demo
+
+`scripts/record-demo.mjs` drives the UI with Playwright, captions each step, fast-forwards the model's thinking
+time, and writes PNG frames plus an ffmpeg concat list. Run the agent and the UI first, then:
+
+```bash
+PW_PATH=$(npm root -g)/playwright/package.json OUT=/tmp/frames URL=http://localhost:5173 \
+  node scripts/record-demo.mjs
+cd /tmp/frames
+ffmpeg -f concat -safe 0 -i frames.txt -vf "fps=25,format=yuv420p" -c:v libx264 -crf 22 -movflags +faststart demo.mp4
+ffmpeg -f concat -safe 0 -i frames.txt \
+  -vf "fps=8,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96[p];[b][p]paletteuse=dither=bayer:bayer_scale=4" demo.gif
+```
+
+It needs Playwright installed globally (`npm i -g playwright && npx playwright install chromium`) and ffmpeg.
+Run it against a fresh database (the script books Pavilion A), and change the date in its prompts
+("Saturday, December 19") to an upcoming date first.
 
 ## Files
-- `docs/`: screenshots
+- `docs/`: demo GIF and screenshots
+- `scripts/record-demo.mjs`: records the demo
 - `src/App.tsx`: the chat page
 - `src/index.css`: styles, light and dark
 - `vite.config.ts`: the `/api` forwarding to the agent

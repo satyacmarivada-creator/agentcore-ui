@@ -7,11 +7,18 @@ type Message =
 
 type Health = 'checking' | 'up' | 'down'
 
-async function invoke(prompt: string): Promise<{ result: string; trace?: string[] }> {
+const EXAMPLES = [
+  'What picnic pavilions do you have?',
+  'Is Tennis Court 1 free tomorrow morning?',
+  'Book Pavilion B next Saturday from 11 AM to 2 PM',
+  'Show my reservations for jordan@example.com',
+]
+
+async function invoke(payload: object): Promise<{ result: string; trace?: string[] }> {
   const res = await fetch('/api/invocations', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prompt }),
+    body: JSON.stringify(payload),
   })
   const body = await res.json().catch(() => ({}))
   if (!res.ok || body.error) throw new Error(body.error ?? `HTTP ${res.status}`)
@@ -49,8 +56,20 @@ export default function App() {
     setBusy(true)
     const start = performance.now()
     try {
-      const { result, trace = [] } = await invoke(prompt)
+      const { result, trace = [] } = await invoke({ prompt })
       setMessages((m) => [...m, { role: 'agent', text: result.trim(), trace, ms: performance.now() - start }])
+    } catch (e) {
+      setMessages((m) => [...m, { role: 'error', text: String((e as Error).message) }])
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function newChat() {
+    setBusy(true)
+    try {
+      await invoke({ reset: true }) // the agent forgets the conversation and any unconfirmed quotes
+      setMessages([])
     } catch (e) {
       setMessages((m) => [...m, { role: 'error', text: String((e as Error).message) }])
     } finally {
@@ -61,15 +80,28 @@ export default function App() {
   return (
     <div className="app">
       <header>
-        <h1>AgentCore Chat</h1>
-        <span className={`status ${health}`}>
-          {health === 'up' ? 'Agent online' : health === 'down' ? 'Agent offline: start python agent.py' : 'Checking…'}
-        </span>
+        <h1>
+          Parks &amp; Recreation <span className="subtitle">Reservations assistant</span>
+        </h1>
+        <div className="header-right">
+          <span className={`status ${health}`}>
+            {health === 'up' ? 'Agent online' : health === 'down' ? 'Agent offline: start python agent.py' : 'Checking…'}
+          </span>
+          <button className="new-chat" onClick={newChat} disabled={busy || health !== 'up'}>New chat</button>
+        </div>
       </header>
 
       <main>
         {messages.length === 0 && (
-          <p className="empty">Ask something. Try "What is 21.5 + 20.5?" and open the trace to see the tool call.</p>
+          <div className="empty">
+            <p>Find a pavilion, field, court or room, check availability, and book or cancel a reservation.</p>
+            <div className="examples">
+              {EXAMPLES.map((ex) => (
+                <button key={ex} className="example" onClick={() => setInput(ex)}>{ex}</button>
+              ))}
+            </div>
+            <p className="hint">Open the trace under each answer to see which tools the agent used.</p>
+          </div>
         )}
         {messages.map((m, i) => (
           <div key={i} className={`msg ${m.role}`}>
