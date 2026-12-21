@@ -14,10 +14,19 @@ A full-length MP4 is in the [agent repository](https://github.com/satyacmarivada
 - Chat with the agent in the browser. Enter sends, Shift+Enter adds a new line.
 - Clickable example questions on the start screen.
 - Per-reply **trace**: every model call and tool call, with tool arguments, results and total time.
-- **New chat** clears the agent's conversation and any unconfirmed quotes.
+- **Conversation sidebar**: past conversations, newest first. Click one to reopen it with its traces, or **×** to
+  delete it. **New chat** starts a new conversation and keeps the old one. The conversation you were in reopens
+  after a page reload.
+- **Remembered about you**: the name and email the agent saved with your permission, and your usual booking.
+  **Forget me** erases them (bookings are kept).
+- Your history belongs to a random resident id kept in this browser (`localStorage`); there is no sign-in yet.
 - **Agent online / offline** indicator, from the agent's `/ping` health check.
 - Light and dark themes, following the system setting.
 - Startup and render errors are shown on the page instead of a blank screen.
+
+![Conversation sidebar with remembered details](docs/history-and-memory.png)
+
+Earlier screenshots, from before the sidebar was added (the demo GIF is from then too):
 
 | Start screen | Booking confirmed, trace expanded |
 |---|---|
@@ -47,8 +56,17 @@ To point at a different agent address:
 AGENT_URL=http://localhost:9000 npm run dev
 ```
 
-The agent must return `{"result": "...", "trace": [...]}` from `POST /invocations`. `trace` is optional.
-**New chat** sends `{"reset": true}`.
+Every request carries the browser's `resident_id`. The UI uses these requests to `POST /invocations`
+(full contract in the [agent repository](https://github.com/satyacmarivada-creator/agentcore/blob/main/specs/001-conversation-history/contracts/invocations.md)):
+
+| Request | Response |
+|---|---|
+| `{"prompt", "conversation_id"}` (no id starts a new conversation) | `{"conversation_id", "title", "result", "trace"}` |
+| `{"action": "list"}` | `{"conversations": [{"id", "title", "updated_at"}]}` |
+| `{"action": "open", "conversation_id"}` | `{"conversation_id", "title", "messages": [{"role", "text", "trace"}]}` |
+| `{"action": "delete", "conversation_id"}` | `{"deleted": true}` |
+| `{"action": "memory"}` | `{"profile", "habits"}` |
+| `{"action": "forget"}` | `{"forgotten": true}` |
 
 ## Record the demo
 
@@ -69,8 +87,8 @@ Run it against a fresh database (the script books Pavilion A), and change the da
 ("Saturday, December 19") to an upcoming date first.
 
 ## Files
-- `docs/`: demo GIF and screenshots
+- `docs/`: demo GIF and screenshots (`history-and-memory.png` shows the sidebar)
 - `scripts/record-demo.mjs`: records the demo
-- `src/App.tsx`: the chat page
+- `src/App.tsx`: the chat page, conversation sidebar and remembered details
 - `src/index.css`: styles, light and dark
 - `vite.config.ts`: the `/api` forwarding to the agent

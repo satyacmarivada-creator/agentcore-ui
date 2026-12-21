@@ -24,7 +24,41 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); }
 
-.app { display: flex; flex-direction: column; height: 100vh; max-width: 860px; margin: 0 auto; }
+.layout { display: flex; height: 100vh; }
+.app { display: flex; flex-direction: column; flex: 1; min-width: 0; max-width: 860px; margin: 0 auto; }
+
+aside {
+  width: 300px; flex-shrink: 0; display: flex; flex-direction: column; gap: 6px;
+  padding: 14px 12px; border-right: 1px solid var(--border); background: var(--panel); overflow-y: auto;
+}
+aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 14px 4px 4px; }
+aside .none { font-size: 13px; color: var(--muted); padding: 4px; list-style: none; margin: 0; }
+aside button.new-chat { padding: 8px 12px; width: 100%; }
+.conversations { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.conversations li { display: flex; align-items: center; border-radius: 8px; }
+.conversations li.active, .conversations li:hover { background: var(--bg); }
+.conversations button.open {
+  flex: 1; min-width: 0; display: flex; justify-content: space-between; gap: 8px; padding: 8px;
+  background: transparent; color: var(--text); font-weight: 400; font-size: 13px; text-align: left;
+}
+.conversations .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conversations .when { color: var(--muted); font-size: 12px; flex-shrink: 0; }
+.conversations button.delete {
+  padding: 2px 8px; background: transparent; color: var(--muted); font-size: 16px; visibility: hidden;
+}
+.conversations li:hover button.delete, .conversations li.active button.delete { visibility: visible; }
+.conversations button.delete:hover { color: #dc2626; }
+.retention { font-size: 12px; color: var(--muted); margin: 4px; }
+.remembered { margin-top: auto; border-top: 1px solid var(--border); padding-top: 4px; font-size: 13px; }
+.remembered dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 4px; }
+.remembered dt { color: var(--muted); }
+.remembered dd { margin: 0; overflow-wrap: anywhere; }
+.remembered .usual { margin: 6px 4px; }
+.remembered .from { color: var(--muted); }
+button.forget {
+  margin: 6px 4px; padding: 5px 10px; background: transparent; color: #dc2626;
+  border: 1px solid var(--border); font-weight: 500; font-size: 12px;
+}
 
 header {
   display: flex; align-items: center; justify-content: space-between;
@@ -47,7 +81,6 @@ button.example {
 }
 button.example:hover { border-color: var(--user); }
 .hint { font-size: 13px; }
-.header-right { display: flex; align-items: center; gap: 14px; }
 button.new-chat {
   padding: 6px 12px; background: transparent; color: var(--text);
   border: 1px solid var(--border); font-weight: 500; font-size: 13px;
