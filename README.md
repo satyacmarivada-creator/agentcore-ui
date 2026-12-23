@@ -26,6 +26,11 @@ A full-length MP4 is in the [agent repository](https://github.com/satyacmarivada
 
 ![Conversation sidebar with remembered details](docs/history-and-memory.png)
 
+Videos of the sidebar and memory in use:
+[short-term memory (conversation history)](https://github.com/satyacmarivada-creator/agentcore/blob/main/docs/memory-short-term.mp4) and
+[long-term memory](https://github.com/satyacmarivada-creator/agentcore/blob/main/docs/memory-long-term.mp4)
+(see the [agent README](https://github.com/satyacmarivada-creator/agentcore#memory-demos) for how they were recorded).
+
 Earlier screenshots, from before the sidebar was added (the demo GIF is from then too):
 
 | Start screen | Booking confirmed, trace expanded |
@@ -86,9 +91,25 @@ It needs Playwright installed globally (`npm i -g playwright && npx playwright i
 Run it against a fresh database (the script books Pavilion A), and change the date in its prompts
 ("Saturday, December 19") to an upcoming date first.
 
+### Record the memory demos
+
+`scripts/record-memory-demos.mjs` records the two memory videos in the same way. It retries a step in other
+words when the small model does not finish it, and captions each retry in the video. Use a fresh database. For
+the short-term demo, `RESTART_CMD` must restart the agent:
+
+```bash
+PW_PATH=$(npm root -g)/playwright/package.json OUT=/tmp/frames-st URL=http://localhost:5173 \
+  SCENARIO=short-term RESTART_CMD=./restart-agent.sh node scripts/record-memory-demos.mjs
+PW_PATH=$(npm root -g)/playwright/package.json OUT=/tmp/frames-lt URL=http://localhost:5173 \
+  SCENARIO=long-term node scripts/record-memory-demos.mjs
+```
+
+Then encode each frames folder with the same ffmpeg commands as above.
+
 ## Files
 - `docs/`: demo GIF and screenshots (`history-and-memory.png` shows the sidebar)
 - `scripts/record-demo.mjs`: records the demo
+- `scripts/record-memory-demos.mjs`: records the short-term and long-term memory demos
 - `src/App.tsx`: the chat page, conversation sidebar and remembered details
 - `src/index.css`: styles, light and dark
 - `vite.config.ts`: the `/api` forwarding to the agent
