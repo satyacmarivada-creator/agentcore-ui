@@ -30,7 +30,7 @@ Videos of the sidebar and memory in use:
 [short-term memory (conversation history)](https://github.com/satyacmarivada-creator/agentcore/blob/main/docs/memory-short-term.mp4) and
 [long-term memory](https://github.com/satyacmarivada-creator/agentcore/blob/main/docs/memory-long-term.mp4)
 (see the [agent README](https://github.com/satyacmarivada-creator/agentcore#memory-demos) for how they were recorded).
-All demo videos are on [one page](https://github.com/satyacmarivada-creator/agentcore/blob/main/DEMOS.md).
+All demo videos are on [one page](https://satyacmarivada-creator.github.io/agentcore/).
 
 Earlier screenshots, from before the sidebar was added (the demo GIF is from then too):
 
