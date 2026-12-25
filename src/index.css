@@ -102,7 +102,36 @@ button.new-chat:hover:not(:disabled) { border-color: var(--user); }
 .trace li { margin: 2px 0; word-break: break-word; }
 .trace li.tool { color: var(--tool); }
 
-footer { display: flex; gap: 10px; padding: 14px 20px; border-top: 1px solid var(--border); }
+footer { display: flex; flex-direction: column; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--border); }
+.composer { display: flex; gap: 10px; align-items: stretch; }
+button.icon {
+  padding: 0; width: 44px; flex: none; font-size: 1.3rem; line-height: 1;
+  background: var(--panel); color: var(--text); border: 1px solid var(--border);
+}
+button.icon.plus { font-size: 1.6rem; font-weight: 400; }
+button.icon.mic.recording { background: #dc2626; color: #fff; border-color: #dc2626; animation: pulse 1.2s infinite; }
+@keyframes pulse { 50% { opacity: 0.7; } }
+.plus-wrap { position: relative; display: flex; }
+.menu {
+  position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 10; min-width: 290px; padding: 6px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.15);
+}
+.menu button {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border-radius: 8px;
+  background: transparent; color: var(--text); font-weight: 500; text-align: left;
+}
+.menu button:not(:disabled):hover { background: var(--bg); }
+.menu-icon { display: flex; color: var(--muted); }
+button.icon { display: flex; align-items: center; justify-content: center; }
+.menu-hint { margin-left: auto; color: var(--muted); font-size: 0.85rem; font-weight: 400; }
+.attachment { position: relative; align-self: flex-start; }
+.attachment img { display: block; height: 72px; border-radius: 8px; border: 1px solid var(--border); }
+.attachment .remove {
+  position: absolute; top: -8px; right: -8px; width: 22px; height: 22px; padding: 0; border-radius: 50%;
+  background: #374151; font-size: 0.9rem; line-height: 22px;
+}
+.sent-photo { display: block; max-width: 260px; max-height: 260px; border-radius: 8px; margin-bottom: 6px; }
 textarea {
   flex: 1; resize: none; font: inherit; padding: 10px 12px;
   border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--text);

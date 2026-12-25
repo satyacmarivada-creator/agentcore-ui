@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 type Message =
-  | { role: 'user'; text: string }
+  | { role: 'user'; text: string; photo?: string }
   | { role: 'agent'; text: string; trace: string[]; ms?: number }
   | { role: 'error'; text: string }
 
 type Health = 'checking' | 'up' | 'down'
+type Photo = { url: string; media_type: string; data: string }
 type Conversation = { id: string; title: string; updated_at: string }
 type Remembered = {
   profile: { name: string; email: string } | null
@@ -42,6 +43,57 @@ async function invoke(payload: object): Promise<any> {
   return body
 }
 
+const MAX_PHOTO_SIDE = 1024   // photos are made smaller before sending (spec 003): faster to describe on a laptop
+const MAX_RECORDING_S = 60
+
+// Shrink a chosen photo to at most MAX_PHOTO_SIDE pixels and re-encode it as JPEG.
+async function shrinkPhoto(file: File): Promise<Photo> {
+  if (!file.type.startsWith('image/')) throw new Error('Please choose a photo (JPEG, PNG or WebP).')
+  if (file.size > 20 * 1024 * 1024) throw new Error('That photo is too large (over 20 MB).')
+  const source = URL.createObjectURL(file)
+  try {
+    const img = new Image()
+    img.src = source
+    await img.decode()
+    const scale = Math.min(1, MAX_PHOTO_SIDE / Math.max(img.naturalWidth, img.naturalHeight))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(img.naturalWidth * scale)
+    canvas.height = Math.round(img.naturalHeight * scale)
+    canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height)
+    const url = canvas.toDataURL('image/jpeg', 0.85)
+    return { url, media_type: 'image/jpeg', data: url.split(',')[1] }
+  } catch {
+    throw new Error('That photo could not be opened.')
+  } finally {
+    URL.revokeObjectURL(source)
+  }
+}
+
+// Line icons drawn inline, so they look the same in every browser (no emoji font needed).
+function Icon({ d }: { d: string }) {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d} />
+    </svg>
+  )
+}
+const ICONS = {
+  photo: 'M3 7h3l2-3h8l2 3h3v13H3z M12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
+  video: 'M3 6h12v12H3z M15 10l6-4v12l-6-4',
+  mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z M5 11a7 7 0 0 0 14 0 M12 18v3',
+  stop: 'M7 7h10v10H7z',
+}
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '')
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(blob)
+  })
+}
+
 function when(iso: string): string {
   const d = new Date(iso)
   return d.toDateString() === new Date().toDateString()
@@ -57,7 +109,15 @@ export default function App() {
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [health, setHealth] = useState<Health>('checking')
+  const [photo, setPhoto] = useState<Photo | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [recording, setRecording] = useState<number | null>(null)  // seconds recorded, or null
+  const [transcribing, setTranscribing] = useState(false)
   const endRef = useRef<HTMLDivElement>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const textRef = useRef<HTMLTextAreaElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const recorderRef = useRef<MediaRecorder | null>(null)
   const online = health === 'up'
 
   const showError = (e: unknown) => setMessages((m) => [...m, { role: 'error', text: String((e as Error).message) }])
@@ -72,8 +132,10 @@ export default function App() {
     const found = await invoke({ action: 'open', conversation_id: id })
     setConversationId(found.conversation_id)
     setMessages(
-      found.messages.map((m: { role: string; text: string; trace: string[] }) =>
-        m.role === 'user' ? { role: 'user', text: m.text } : { role: 'agent', text: m.text, trace: m.trace },
+      found.messages.map((m: { role: string; text: string; trace: string[]; photo?: string }) =>
+        m.role === 'user'
+          ? { role: 'user', text: m.text, photo: m.photo }
+          : { role: 'agent', text: m.text, trace: m.trace },
       ),
     )
   }, [])
@@ -107,15 +169,84 @@ export default function App() {
     endRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, busy])
 
+  useEffect(() => {
+    if (!menuOpen) return
+    const close = (e: MouseEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false)
+    }
+    document.addEventListener('mousedown', close)
+    return () => document.removeEventListener('mousedown', close)
+  }, [menuOpen])
+
+  async function choosePhoto(file: File | undefined) {
+    if (!file) return
+    try {
+      setPhoto(await shrinkPhoto(file))
+    } catch (e) {
+      showError(e)
+    }
+  }
+
+  async function toggleMic() {
+    if (recorderRef.current) {
+      recorderRef.current.stop()
+      return
+    }
+    let stream: MediaStream
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    } catch {
+      showError(new Error('Microphone not available. Allow microphone access for this site in the browser, or type instead.'))
+      return
+    }
+    const recorder = new MediaRecorder(stream)
+    const chunks: Blob[] = []
+    const started = Date.now()
+    const timer = setInterval(() => {
+      const seconds = Math.floor((Date.now() - started) / 1000)
+      setRecording(seconds)
+      if (seconds >= MAX_RECORDING_S) recorder.stop()
+    }, 250)
+    recorder.ondataavailable = (e) => chunks.push(e.data)
+    recorder.onstop = async () => {
+      clearInterval(timer)
+      stream.getTracks().forEach((t) => t.stop())
+      recorderRef.current = null
+      setRecording(null)
+      setTranscribing(true)
+      try {
+        // The recording is sent once to be turned into text and is not kept anywhere (spec 003, FR-007).
+        const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' })
+        const r = await invoke({ action: 'transcribe', audio: { media_type: blob.type, data: await blobToBase64(blob) } })
+        if (r.text) setInput((current) => (current.trim() ? `${current.trim()} ${r.text}` : r.text))
+        else showError(new Error("Nothing was heard. Try again, closer to the microphone."))
+      } catch (e) {
+        showError(e)
+      } finally {
+        setTranscribing(false)
+        setTimeout(() => textRef.current?.focus(), 0)  // ready to check the words and press Enter
+      }
+    }
+    recorderRef.current = recorder
+    setRecording(0)
+    recorder.start()
+  }
+
   async function send() {
     const prompt = input.trim()
-    if (!prompt || busy) return
+    if ((!prompt && !photo) || busy) return
+    const sending = photo
     setInput('')
-    setMessages((m) => [...m, { role: 'user', text: prompt }])
+    setPhoto(null)
+    setMessages((m) => [...m, { role: 'user', text: prompt, photo: sending?.url }])
     setBusy(true)
     const start = performance.now()
     try {
-      const r = await invoke({ prompt, conversation_id: conversationId })
+      const r = await invoke({
+        prompt,
+        conversation_id: conversationId,
+        ...(sending && { photo: { media_type: sending.media_type, data: sending.data } }),
+      })
       setConversationId(r.conversation_id)
       setMessages((m) => [...m, { role: 'agent', text: r.result.trim(), trace: r.trace ?? [], ms: performance.now() - start }])
       await refresh()
@@ -221,7 +352,10 @@ export default function App() {
           )}
           {messages.map((m, i) => (
             <div key={i} className={`msg ${m.role}`}>
-              <div className="bubble">{m.text}</div>
+              <div className="bubble">
+                {m.role === 'user' && m.photo && <img className="sent-photo" src={m.photo} alt="Photo sent" />}
+                {m.text}
+              </div>
               {m.role === 'agent' && (
                 <details className="trace">
                   <summary>
@@ -237,12 +371,56 @@ export default function App() {
               )}
             </div>
           ))}
-          {busy && <div className="msg agent"><div className="bubble thinking">Thinking…</div></div>}
+          {busy && (
+            <div className="msg agent">
+              <div className="bubble thinking">
+                {messages.at(-1)?.role === 'user' && (messages.at(-1) as { photo?: string }).photo
+                  ? 'Looking at the photo… (this can take a few minutes on a laptop)'
+                  : 'Thinking…'}
+              </div>
+            </div>
+          )}
           <div ref={endRef} />
         </main>
 
         <footer>
+          {photo && (
+            <div className="attachment">
+              <img src={photo.url} alt="Photo to send" />
+              <button className="remove" onClick={() => setPhoto(null)} aria-label="Remove photo">×</button>
+            </div>
+          )}
+          <div className="composer">
+          <div className="plus-wrap" ref={menuRef}>
+            <button
+              className="icon plus"
+              onClick={() => setMenuOpen((o) => !o)}
+              disabled={busy || !online}
+              aria-label="Add photos and more"
+              aria-expanded={menuOpen}
+            >
+              +
+            </button>
+            {menuOpen && (
+              <div className="menu" role="menu">
+                <button role="menuitem" onClick={() => { setMenuOpen(false); fileRef.current?.click() }}>
+                  <span className="menu-icon"><Icon d={ICONS.photo} /></span> Add photo <span className="menu-hint">Report a problem</span>
+                </button>
+                <button role="menuitem" disabled aria-disabled="true" title="Coming later">
+                  <span className="menu-icon"><Icon d={ICONS.video} /></span> Add video <span className="menu-hint">Coming later</span>
+                </button>
+              </div>
+            )}
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              hidden
+              onChange={(e) => { choosePhoto(e.target.files?.[0]); e.target.value = '' }}
+            />
+          </div>
           <textarea
+            ref={textRef}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
@@ -251,11 +429,26 @@ export default function App() {
                 send()
               }
             }}
-            placeholder="Type a prompt. Enter to send, Shift+Enter for a new line."
+            placeholder={
+              recording !== null ? `Listening… ${recording}s (press the mic to stop)`
+                : transcribing ? 'Turning your speech into text…'
+                : photo ? 'Say what and where the problem is, e.g. "This bench at Pavilion B is broken".'
+                : 'Type a prompt. Enter to send, Shift+Enter for a new line.'
+            }
             rows={2}
-            disabled={busy || !online}
+            disabled={busy || !online || transcribing}
           />
-          <button onClick={send} disabled={busy || !online || !input.trim()}>Send</button>
+          <button
+            className={`icon mic ${recording !== null ? 'recording' : ''}`}
+            onClick={toggleMic}
+            disabled={busy || !online || transcribing}
+            aria-label={recording !== null ? 'Stop recording' : 'Speak instead of typing'}
+            title={recording !== null ? 'Stop recording' : 'Speak instead of typing'}
+          >
+            <Icon d={recording !== null ? ICONS.stop : ICONS.mic} />
+          </button>
+          <button onClick={send} disabled={busy || !online || (!input.trim() && !photo) || recording !== null}>Send</button>
+          </div>
         </footer>
       </div>
     </div>

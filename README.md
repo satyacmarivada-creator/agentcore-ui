@@ -19,6 +19,12 @@ A full-length MP4 is in the [agent repository](https://github.com/satyacmarivada
   after a page reload.
 - **Remembered about you**: the name and email the agent saved with your permission, and your usual booking.
   **Forget me** erases them (bookings are kept).
+- **+ button**: **Add photo** to report a maintenance problem (broken bench, overflowing bin, graffiti). The photo
+  is made smaller in the browser (at most 1024 px), previewed in the chat box and can be removed before sending.
+  Sent photos show in the conversation, also after reopening it. **Add video** is listed as coming later.
+- **Microphone button**: speak instead of typing, up to 60 seconds. The agent turns the speech into text on the
+  same machine (local Whisper); the words appear in the input box to check and send. The recording is not kept.
+  The browser asks for microphone permission the first time.
 - Your history belongs to a random resident id kept in this browser (`localStorage`); there is no sign-in yet.
 - **Agent online / offline** indicator, from the agent's `/ping` health check.
 - Light and dark themes, following the system setting.
@@ -30,6 +36,10 @@ Videos of the sidebar and memory in use:
 [short-term memory (conversation history)](https://github.com/satyacmarivada-creator/agentcore/blob/main/docs/memory-short-term.mp4) and
 [long-term memory](https://github.com/satyacmarivada-creator/agentcore/blob/main/docs/memory-long-term.mp4)
 (see the [agent README](https://github.com/satyacmarivada-creator/agentcore#memory-demos) for how they were recorded).
+![A photo ready to send and spoken words in the input box](docs/photo-and-voice.png)
+
+Photo reports and voice input:
+[video](https://github.com/satyacmarivada-creator/agentcore/blob/main/docs/photo-reports-voice.mp4).
 All demo videos are on [one page](https://satyacmarivada-creator.github.io/agentcore/).
 
 Earlier screenshots, from before the sidebar was added (the demo GIF is from then too):
@@ -68,8 +78,10 @@ Every request carries the browser's `resident_id`. The UI uses these requests to
 | Request | Response |
 |---|---|
 | `{"prompt", "conversation_id"}` (no id starts a new conversation) | `{"conversation_id", "title", "result", "trace"}` |
+| the same with `"photo": {"media_type", "data"}` (base64 JPEG) | the same; the trace starts with the photo description |
+| `{"action": "transcribe", "audio": {"media_type", "data"}}` | `{"text"}` |
 | `{"action": "list"}` | `{"conversations": [{"id", "title", "updated_at"}]}` |
-| `{"action": "open", "conversation_id"}` | `{"conversation_id", "title", "messages": [{"role", "text", "trace"}]}` |
+| `{"action": "open", "conversation_id"}` | `{"conversation_id", "title", "messages": [{"role", "text", "trace", "photo"?}]}` |
 | `{"action": "delete", "conversation_id"}` | `{"deleted": true}` |
 | `{"action": "memory"}` | `{"profile", "habits"}` |
 | `{"action": "forget"}` | `{"forgotten": true}` |
@@ -107,10 +119,22 @@ PW_PATH=$(npm root -g)/playwright/package.json OUT=/tmp/frames-lt URL=http://loc
 
 Then encode each frames folder with the same ffmpeg commands as above.
 
+### Record the photo and voice demo
+
+`scripts/record-photo-voice-demo.mjs` uses Chromium's fake microphone, which plays a WAV file. Make one with a
+spoken sentence followed by about 20 seconds of silence (the fake device repeats the file), and use any photo of
+a problem at a park facility:
+
+```bash
+PW_PATH=$(npm root -g)/playwright/package.json OUT=/tmp/frames-pv URL=http://localhost:5173 \
+  PHOTO=broken-bench.jpg SPEECH_WAV=bench-speech.wav node scripts/record-photo-voice-demo.mjs
+```
+
 ## Files
-- `docs/`: demo GIF and screenshots (`history-and-memory.png` shows the sidebar)
+- `docs/`: demo GIF and screenshots (`history-and-memory.png` shows the sidebar, `photo-and-voice.png` the + menu and microphone in use)
 - `scripts/record-demo.mjs`: records the demo
 - `scripts/record-memory-demos.mjs`: records the short-term and long-term memory demos
-- `src/App.tsx`: the chat page, conversation sidebar and remembered details
+- `scripts/record-photo-voice-demo.mjs`: records the photo report and voice demo
+- `src/App.tsx`: the chat page, conversation sidebar, remembered details, + menu, photo preview and microphone
 - `src/index.css`: styles, light and dark
 - `vite.config.ts`: the `/api` forwarding to the agent
